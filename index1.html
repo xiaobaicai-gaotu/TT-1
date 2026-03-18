@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI 智能拍搜</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/katex.min.js"></script>
+    <style>
+        .glass-morphism {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        .loading-ring {
+            display: inline-block;
+            width: 50px;
+            height: 50px;
+            border: 3px solid rgba(59, 130, 246, 0.3);
+            border-radius: 50%;
+            border-top-color: #3b82f6;
+            animation: spin 1s ease-in-out infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        pre { white-space: pre-wrap; word-wrap: break-word; }
+        #camera-preview { transform: scaleX(-1); } /* 镜像预览更符合自拍习惯 */
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans">
+
+    <div class="max-w-md mx-auto min-h-screen flex flex-col p-4">
+        <!-- Header -->
+        <header class="py-6 text-center">
+            <h1 class="text-3xl font-extrabold text-slate-800 bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600">
+                AI 智能拍搜
+            </h1>
+            <p class="text-slate-500 text-sm mt-2">拍一下，难题立刻解开</p>
+        </header>
+
+        <!-- Main Interaction Area -->
+        <main class="flex-grow flex flex-col gap-6">
+            
+            <!-- Upload/Camera Card -->
+            <div id="upload-card" class="glass-morphism rounded-3xl p-8 shadow-xl text-center border-dashed border-2 border-blue-200 hover:border-blue-400 transition-all cursor-pointer" onclick="triggerInput()">
+                <div class="mb-4 flex justify-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                </div>
+                <p class="text-slate-600 font-medium">点击拍照或上传题目图片</p>
+                <input type="file" id="imageInput" accept="image/*" capture="environment" class="hidden" onchange="handleImage(event)">
+            </div>
+
+            <!-- Preview Area (Hidden initially) -->
+            <div id="preview-container" class="hidden glass-morphism rounded-3xl overflow-hidden shadow-lg relative">
+                <img id="image-preview" class="w-full h-64 object-cover" src="">
+                <button onclick="resetApp()" class="absolute top-2 right-2 bg-black/50 text-white p-2 rounded-full hover:bg-black/70">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+                    </svg>
+                </button>
+                <div class="p-4 bg-white/50 backdrop-blur-sm">
+                    <button id="search-btn" onclick="startSearch()" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition shadow-lg shadow-blue-200">
+                        立即搜索解析
+                    </button>
+                </div>
+            </div>
+
+            <!-- Loading State -->
+            <div id="loading-state" class="hidden flex flex-col items-center py-12">
+                <div class="loading-ring mb-4"></div>
+                <p class="text-slate-500 animate-pulse">AI 正在深度解析题目，请稍候...</p>
+            </div>
+
+            <!-- Result Area -->
+            <div id="result-container" class="hidden space-y-4 pb-20">
+                <div class="bg-white rounded-3xl p-6 shadow-xl border border-slate-100">
+                    <div class="flex items-center gap-2 mb-4">
+                        <div class="bg-green-100 p-2 rounded-lg">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-green-600" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+                            </svg>
+                        </div>
+                        <h2 class="text-lg font-bold text-slate-800">解析结果</h2>
+                    </div>
+                    <div id="result-content" class="prose prose-slate max-w-none text-slate-700 leading-relaxed">
+                        <!-- Markdown content will be injected here -->
+                    </div>
+                </div>
+            </div>
+
+        </main>
+
+        <!-- Footer Info -->
+        <footer class="text-center py-4 text-xs text-slate-400">
+            Powered by Gemini 2.5 Flash • 仅供学习参考
+        </footer>
+    </div>
+
+    <!-- Error Toast -->
+    <div id="error-toast" class="fixed bottom-10 left-1/2 -translate-x-1/2 bg-red-600 text-white px-6 py-3 rounded-full shadow-2xl opacity-0 transition-opacity pointer-events-none">
+        出错了，请稍后再试
+    </div>
+
+    <script>
+        const apiKey = ""; // 运行时环境将提供
+        let base64Image = "";
+
+        function triggerInput() {
+            document.getElementById('imageInput').click();
+        }
+
+        function handleImage(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                base64Image = e.target.result.split(',')[1];
+                document.getElementById('image-preview').src = e.target.result;
+                document.getElementById('upload-card').classList.add('hidden');
+                document.getElementById('preview-container').classList.remove('hidden');
+                document.getElementById('result-container').classList.add('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function resetApp() {
+            document.getElementById('upload-card').classList.remove('hidden');
+            document.getElementById('preview-container').classList.add('hidden');
+            document.getElementById('result-container').classList.add('hidden');
+            document.getElementById('loading-state').classList.add('hidden');
+            document.getElementById('imageInput').value = '';
+            base64Image = "";
+        }
+
+        async function startSearch() {
+            if (!base64Image) return;
+
+            document.getElementById('preview-container').classList.add('hidden');
+            document.getElementById('loading-state').classList.remove('hidden');
+
+            const systemPrompt = "你是一个全能的教育助手。请识别图片中的题目内容（如果是数学题，请使用LaTeX格式输出公式），并按照以下格式回答：1. 题目识别；2. 知识点；3. 详细解题步骤；4. 总结。请使用清晰、鼓励性的语气。";
+            const userPrompt = "请帮我解析这张图片中的内容。";
+
+            try {
+                const response = await callGemini(userPrompt, base64Image, systemPrompt);
+                displayResult(response);
+            } catch (error) {
+                console.error(error);
+                showError("解析失败，请检查网络或重试");
+                resetApp();
+            } finally {
+                document.getElementById('loading-state').classList.add('hidden');
+            }
+        }
+
+        async function callGemini(prompt, base64Data, systemInstruction, retries = 5) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            
+            const payload = {
+                contents: [{
+                    parts: [
+                        { text: prompt },
+                        { inlineData: { mimeType: "image/png", data: base64Data } }
+                    ]
+                }],
+                systemInstruction: {
+                    parts: [{ text: systemInstruction }]
+                }
+            };
+
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        if (response.status === 429) {
+                            const delay = Math.pow(2, i) * 1000;
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            continue;
+                        }
+                        throw new Error(`API error: ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    return data.candidates[0].content.parts[0].text;
+                } catch (error) {
+                    if (i === retries - 1) throw error;
+                }
+            }
+        }
+
+        function displayResult(text) {
+            const resultContainer = document.getElementById('result-container');
+            const resultContent = document.getElementById('result-content');
+            
+            // 使用 marked 解析 Markdown
+            resultContent.innerHTML = marked.parse(text);
+            
+            // 之后处理 LaTeX (如果存在)
+            renderMath();
+
+            resultContainer.classList.remove('hidden');
+            document.getElementById('preview-container').classList.remove('hidden');
+            document.getElementById('search-btn').innerText = "重新搜索";
+            
+            // 平滑滚动
+            resultContainer.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function renderMath() {
+            const elements = document.getElementById('result-content').querySelectorAll('p, li');
+            elements.forEach(el => {
+                // 简单的正则匹配 LaTeX $...$ 或 $$...$$
+                const text = el.innerHTML;
+                if (text.includes('$')) {
+                    // 这里可以集成更复杂的渲染，KaTeX 默认可以使用 renderMathInElement
+                    // 由于是单文件，我们手动调用
+                    try {
+                        if (window.renderMathInElement) {
+                            renderMathInElement(el, {
+                                delimiters: [
+                                    {left: '$$', right: '$$', display: true},
+                                    {left: '$', right: '$', display: false}
+                                ]
+                            });
+                        }
+                    } catch (e) {
+                        console.warn("Math rendering failed", e);
+                    }
+                }
+            });
+        }
+
+        function showError(msg) {
+            const toast = document.getElementById('error-toast');
+            toast.innerText = msg;
+            toast.style.opacity = '1';
+            setTimeout(() => {
+                toast.style.opacity = '0';
+            }, 3000);
+        }
+    </script>
+</body>
+</html><!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI 智能拍搜</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/katex.min.js"></script>
+    <style>
+        .glass-morphism {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        .loading-ring {
+            display: inline-block;
+            width: 50px;
+            height: 50px;
+            border: 3px solid rgba(59, 130, 246, 0.3);
+            border-radius: 50%;
+            border-top-color: #3b82f6;
+            animation: spin 1s ease-in-out infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        pre { white-space: pre-wrap; word-wrap: break-word; }
+        #camera-preview { transform: scaleX(-1); } /* 镜像预览更符合自拍习惯 */
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans">
+
+    <div class="max-w-md mx-auto min-h-screen flex flex-col p-4">
+        <!-- Header -->
+        <header class="py-6 text-center">
+            <h1 class="text-3xl font-extrabold text-slate-800 bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600">
+                AI 智能拍搜
+            </h1>
+            <p class="text-slate-500 text-sm mt-2">拍一下，难题立刻解开</p>
+        </header>
+
+        <!-- Main Interaction Area -->
+        <main class="flex-grow flex flex-col gap-6">
+            
+            <!-- Upload/Camera Card -->
+            <div id="upload-card" class="glass-morphism rounded-3xl p-8 shadow-xl text-center border-dashed border-2 border-blue-200 hover:border-blue-400 transition-all cursor-pointer" onclick="triggerInput()">
+                <div class="mb-4 flex justify-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                </div>
+                <p class="text-slate-600 font-medium">点击拍照或上传题目图片</p>
+                <input type="file" id="imageInput" accept="image/*" capture="environment" class="hidden" onchange="handleImage(event)">
+            </div>
+
+            <!-- Preview Area (Hidden initially) -->
+            <div id="preview-container" class="hidden glass-morphism rounded-3xl overflow-hidden shadow-lg relative">
+                <img id="image-preview" class="w-full h-64 object-cover" src="">
+                <button onclick="resetApp()" class="absolute top-2 right-2 bg-black/50 text-white p-2 rounded-full hover:bg-black/70">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+                    </svg>
+                </button>
+                <div class="p-4 bg-white/50 backdrop-blur-sm">
+                    <button id="search-btn" onclick="startSearch()" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition shadow-lg shadow-blue-200">
+                        立即搜索解析
+                    </button>
+                </div>
+            </div>
+
+            <!-- Loading State -->
+            <div id="loading-state" class="hidden flex flex-col items-center py-12">
+                <div class="loading-ring mb-4"></div>
+                <p class="text-slate-500 animate-pulse">AI 正在深度解析题目，请稍候...</p>
+            </div>
+
+            <!-- Result Area -->
+            <div id="result-container" class="hidden space-y-4 pb-20">
+                <div class="bg-white rounded-3xl p-6 shadow-xl border border-slate-100">
+                    <div class="flex items-center gap-2 mb-4">
+                        <div class="bg-green-100 p-2 rounded-lg">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-green-600" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+                            </svg>
+                        </div>
+                        <h2 class="text-lg font-bold text-slate-800">解析结果</h2>
+                    </div>
+                    <div id="result-content" class="prose prose-slate max-w-none text-slate-700 leading-relaxed">
+                        <!-- Markdown content will be injected here -->
+                    </div>
+                </div>
+            </div>
+
+        </main>
+
+        <!-- Footer Info -->
+        <footer class="text-center py-4 text-xs text-slate-400">
+            Powered by Gemini 2.5 Flash • 仅供学习参考
+        </footer>
+    </div>
+
+    <!-- Error Toast -->
+    <div id="error-toast" class="fixed bottom-10 left-1/2 -translate-x-1/2 bg-red-600 text-white px-6 py-3 rounded-full shadow-2xl opacity-0 transition-opacity pointer-events-none">
+        出错了，请稍后再试
+    </div>
+
+    <script>
+        const apiKey = ""; // 运行时环境将提供
+        let base64Image = "";
+
+        function triggerInput() {
+            document.getElementById('imageInput').click();
+        }
+
+        function handleImage(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                base64Image = e.target.result.split(',')[1];
+                document.getElementById('image-preview').src = e.target.result;
+                document.getElementById('upload-card').classList.add('hidden');
+                document.getElementById('preview-container').classList.remove('hidden');
+                document.getElementById('result-container').classList.add('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function resetApp() {
+            document.getElementById('upload-card').classList.remove('hidden');
+            document.getElementById('preview-container').classList.add('hidden');
+            document.getElementById('result-container').classList.add('hidden');
+            document.getElementById('loading-state').classList.add('hidden');
+            document.getElementById('imageInput').value = '';
+            base64Image = "";
+        }
+
+        async function startSearch() {
+            if (!base64Image) return;
+
+            document.getElementById('preview-container').classList.add('hidden');
+            document.getElementById('loading-state').classList.remove('hidden');
+
+            const systemPrompt = "你是一个全能的教育助手。请识别图片中的题目内容（如果是数学题，请使用LaTeX格式输出公式），并按照以下格式回答：1. 题目识别；2. 知识点；3. 详细解题步骤；4. 总结。请使用清晰、鼓励性的语气。";
+            const userPrompt = "请帮我解析这张图片中的内容。";
+
+            try {
+                const response = await callGemini(userPrompt, base64Image, systemPrompt);
+                displayResult(response);
+            } catch (error) {
+                console.error(error);
+                showError("解析失败，请检查网络或重试");
+                resetApp();
+            } finally {
+                document.getElementById('loading-state').classList.add('hidden');
+            }
+        }
+
+        async function callGemini(prompt, base64Data, systemInstruction, retries = 5) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            
+            const payload = {
+                contents: [{
+                    parts: [
+                        { text: prompt },
+                        { inlineData: { mimeType: "image/png", data: base64Data } }
+                    ]
+                }],
+                systemInstruction: {
+                    parts: [{ text: systemInstruction }]
+                }
+            };
+
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        if (response.status === 429) {
+                            const delay = Math.pow(2, i) * 1000;
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            continue;
+                        }
+                        throw new Error(`API error: ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    return data.candidates[0].content.parts[0].text;
+                } catch (error) {
+                    if (i === retries - 1) throw error;
+                }
+            }
+        }
+
+        function displayResult(text) {
+            const resultContainer = document.getElementById('result-container');
+            const resultContent = document.getElementById('result-content');
+            
+            // 使用 marked 解析 Markdown
+            resultContent.innerHTML = marked.parse(text);
+            
+            // 之后处理 LaTeX (如果存在)
+            renderMath();
+
+            resultContainer.classList.remove('hidden');
+            document.getElementById('preview-container').classList.remove('hidden');
+            document.getElementById('search-btn').innerText = "重新搜索";
+            
+            // 平滑滚动
+            resultContainer.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function renderMath() {
+            const elements = document.getElementById('result-content').querySelectorAll('p, li');
+            elements.forEach(el => {
+                // 简单的正则匹配 LaTeX $...$ 或 $$...$$
+                const text = el.innerHTML;
+                if (text.includes('$')) {
+                    // 这里可以集成更复杂的渲染，KaTeX 默认可以使用 renderMathInElement
+                    // 由于是单文件，我们手动调用
+                    try {
+                        if (window.renderMathInElement) {
+                            renderMathInElement(el, {
+                                delimiters: [
+                                    {left: '$$', right: '$$', display: true},
+                                    {left: '$', right: '$', display: false}
+                                ]
+                            });
+                        }
+                    } catch (e) {
+                        console.warn("Math rendering failed", e);
+                    }
+                }
+            });
+        }
+
+        function showError(msg) {
+            const toast = document.getElementById('error-toast');
+            toast.innerText = msg;
+            toast.style.opacity = '1';
+            setTimeout(() => {
+                toast.style.opacity = '0';
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
